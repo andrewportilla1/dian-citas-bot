@@ -14,7 +14,7 @@ on:
         default: "prueba_aviso"
 
 concurrency:
-  group: monitor-dian-${{ github.event.schedule == '7 12 * * *' && 'latido' || 'vigilar' }}
+  group: monitor-dian-${{ github.event_name == 'workflow_dispatch' && github.run_id || (github.event.schedule == '7 12 * * *' && 'latido' || 'vigilar') }}
   cancel-in-progress: false
 
 jobs:
