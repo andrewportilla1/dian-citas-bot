@@ -2,92 +2,40 @@ name: Monitor citas DIAN
 
 on:
   schedule:
-    # Cada 5 minutos, que es lo mas seguido que permite GitHub. El script
-    # decide adentro si consulta o no, y cuantas veces, segun el dia y la
-    # hora de Bogota. Ver "RITMO ADAPTATIVO" en monitor_dian.py.
-    - cron: "*/5 * * * *"
-  workflow_dispatch: {}   # permite lanzarlo a mano desde la pestana Actions
+    # Una ronda cada media hora; cada ronda dura ~55 min y consulta cada 5 min.
+    # Si GitHub retrasa una, la siguiente cubre el hueco.
+    - cron: "3,33 * * * *"
+    # Correo diario "sigo activo" ~7:07 am hora Colombia
+    - cron: "7 12 * * *"
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "prueba_aviso = manda WhatsApp+correo de prueba | prueba = una consulta | vigilar"
+        default: "prueba_aviso"
 
-# Necesario para que el job pueda guardar state.json de vuelta en el repo
-permissions:
-  contents: write
-
-# Si una corrida se queda colgada, que no se encimen
 concurrency:
-  group: monitor-dian
+  group: monitor-dian-${{ github.event.schedule == '7 12 * * *' && 'latido' || 'vigilar' }}
   cancel-in-progress: false
 
 jobs:
   revisar:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
-
+    timeout-minutes: 62
     steps:
-      - name: Clonar el repo
-        uses: actions/checkout@v4
-
-      - name: Preparar Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Instalar dependencias
-        run: pip install --no-cache-dir -r requirements.txt
-
+      - run: pip install --no-cache-dir -r requirements.txt
       - name: Consultar la DIAN
         env:
           CALLMEBOT_PHONE: ${{ secrets.CALLMEBOT_PHONE }}
           CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
-          DIAN_TIPO_PERSONA: "1"    # 1 = Persona Natural
-          DIAN_TIPO_ATENCION: "2"   # 2 = Videoatencion
-          DIAN_CATEGORIA: "13"      # 13 = Devoluciones
-          DIAN_FILTRO: "Bogot"      # solo Bogota (vacio = cualquier ciudad)
-          # Una corrida lanzada a mano siempre consulta, sin importar la hora.
-          # Las automaticas respetan el ritmo adaptativo del script.
-          DIAN_FORZAR: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          EMAIL_TO: alejabarreto2308@hotmail.com
+          DIAN_TIPO_PERSONA: "1"   # Persona Natural
+          DIAN_TIPO_ATENCION: "2"  # Videoatencion
+          DIAN_CATEGORIA: "13"     # Devoluciones
+          MODO: ${{ github.event.schedule == '7 12 * * *' && 'latido' || inputs.modo || 'vigilar' }}
         run: python monitor_dian.py
-
-      # Guarda el registro interno. NUNCA hace fallar el workflow: para cuando
-      # llega aqui, la consulta a la DIAN y el WhatsApp ya ocurrieron. Si dos
-      # corridas coinciden, no se fusiona nada (eso metia marcadores de
-      # conflicto dentro del archivo): se parte de la ultima version del
-      # remoto y se vuelve a poner la nuestra encima, con reintentos.
-      - name: Guardar el estado
-        if: always()
-        run: |
-          if [[ ! -f state.json ]]; then
-            echo "No hay state.json que guardar."
-            exit 0
-          fi
-
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          MIO="$(mktemp)"
-          cp state.json "$MIO"
-
-          for intento in 1 2 3; do
-            git fetch -q origin main || true
-            git reset -q --hard origin/main
-            cp "$MIO" state.json
-
-            if [[ -z "$(git status --porcelain state.json)" ]]; then
-              echo "Sin cambios que guardar."
-              exit 0
-            fi
-
-            git add state.json
-            git commit -qm "estado: $(date -u '+%Y-%m-%d %H:%M UTC')"
-
-            if git push -q origin main 2>/dev/null; then
-              echo "Estado guardado (intento $intento)."
-              exit 0
-            fi
-
-            echo "Otra corrida guardo primero. Reintento $intento de 3."
-            sleep $((intento * 3))
-          done
-
-          echo "AVISO: no pude guardar el registro despues de 3 intentos."
-          echo "Esto NO afecta las alertas de WhatsApp, que ya se enviaron."
-          exit 0
