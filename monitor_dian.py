@@ -72,6 +72,19 @@ class Bloqueado(Exception):
     pass
 
 
+def detalle_bloqueo(r):
+    """Deja en el registro quien bloquea (firewall, pais, etc.) para diagnosticar."""
+    try:
+        ip = requests.get("https://api.ipify.org", timeout=10).text.strip()
+    except Exception:
+        ip = "?"
+    cab = {k: v for k, v in r.headers.items()
+           if k.lower() in ("server", "via", "x-cache", "x-iinfo", "cf-ray", "x-azure-ref",
+                            "x-cdn", "akamai-grn", "x-amz-cf-id", "content-type", "set-cookie")}
+    cuerpo = re.sub(r"\s+", " ", r.text[:600])
+    log("Bloqueo HTTP {} desde IP {} | cabeceras {} | cuerpo: {}".format(r.status_code, ip, cab, cuerpo))
+
+
 # --------------------------------------------------------------------------- DIAN
 class DianClient:
     def __init__(self):
@@ -82,6 +95,7 @@ class DianClient:
     def _anticsrf(self):
         r = self.s.get(BASE + "/", timeout=TIMEOUT)
         if r.status_code in (403, 429):
+            detalle_bloqueo(r)
             raise Bloqueado("GET / devolvio HTTP {}".format(r.status_code))
         r.raise_for_status()
         m = re.search(r'name="anticsrf"[^>]*value="([^"]+)"', r.text) or \
