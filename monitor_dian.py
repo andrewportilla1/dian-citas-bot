@@ -109,6 +109,10 @@ class DianClient:
             detalle_bloqueo(r)
             raise Bloqueado("GET / devolvio HTTP {}".format(r.status_code))
         r.raise_for_status()
+        if "mantenimiento" in (r.url or "").lower():
+            texto = limpiar(re.sub(r"<(script|style)[^>]*>.*?</\1>|<[^>]+>", " ", r.text, flags=re.S | re.I))
+            log("La DIAN muestra pagina de mantenimiento: {}".format(texto[:400]))
+            raise RuntimeError("la pagina de citas de la DIAN esta en mantenimiento")
         m = re.search(r'name="anticsrf"[^>]*value="([^"]+)"', r.text) or \
             re.search(r'value="([^"]+)"[^>]*name="anticsrf"', r.text)
         if not m:
