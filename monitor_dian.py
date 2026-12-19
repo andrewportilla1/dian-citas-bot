@@ -22,7 +22,8 @@ COMO FUNCIONA AHORA
       POST /Player.aspx/ValidadorValidar     -> Encontrado true/false
   - Si HAY cita: WhatsApp + correo. Repite el aviso maximo cada 15 min
     mientras siga abierta.
-  - Si la DIAN falla/bloquea 4 veces seguidas: correo de alerta.
+  - Si la DIAN falla/bloquea: queda en el registro; el correo diario lo cuenta
+    (antes se mandaba un correo por hora, era demasiado).
   - Todos los dias ~7:00 am: correo "sigo activo" con el resumen del dia.
 """
 
@@ -72,8 +73,16 @@ class Bloqueado(Exception):
     pass
 
 
+_DETALLE_YA = set()
+
+
 def detalle_bloqueo(r):
-    """Deja en el registro quien bloquea (firewall, pais, etc.) para diagnosticar."""
+    """Deja en el registro quien bloquea (firewall, pais, etc.) para diagnosticar.
+    Una sola vez por ronda y por tipo de respuesta, para no llenar el registro."""
+    clave = (r.status_code, len(r.text) // 500)
+    if clave in _DETALLE_YA:
+        return
+    _DETALLE_YA.add(clave)
     try:
         ip = requests.get("https://api.ipify.org", timeout=10).text.strip()
     except Exception:
@@ -82,7 +91,9 @@ def detalle_bloqueo(r):
            if k.lower() in ("server", "via", "x-cache", "x-iinfo", "cf-ray", "x-azure-ref",
                             "x-cdn", "akamai-grn", "x-amz-cf-id", "content-type", "set-cookie")}
     cuerpo = re.sub(r"\s+", " ", r.text[:600])
-    log("Bloqueo HTTP {} desde IP {} | cabeceras {} | cuerpo: {}".format(r.status_code, ip, cab, cuerpo))
+    titulo = re.search(r"<title[^>]*>(.*?)</title>", r.text, re.I | re.S)
+    log("Respuesta inesperada HTTP {} desde IP {} | url final {} | titulo {} | cabeceras {} | {} bytes | cuerpo: {}".format(
+        r.status_code, ip, r.url, limpiar(titulo.group(1)) if titulo else "-", cab, len(r.text), cuerpo))
 
 
 # --------------------------------------------------------------------------- DIAN
@@ -101,6 +112,7 @@ class DianClient:
         m = re.search(r'name="anticsrf"[^>]*value="([^"]+)"', r.text) or \
             re.search(r'value="([^"]+)"[^>]*name="anticsrf"', r.text)
         if not m:
+            detalle_bloqueo(r)
             raise RuntimeError("No se encontro el token anticsrf en el HTML")
         return m.group(1)
 
@@ -268,7 +280,6 @@ def main():
     inicio = time.time()
     cliente = DianClient()
     fallos = 0
-    alerta_fallo_enviada = False
     ultimo_aviso = 0
     n = 0
 
@@ -290,10 +301,8 @@ def main():
             fallos += 1
             log("Fallo {} seguido: {}".format(fallos, e))
             cliente = DianClient()
-            if fallos >= FALLOS_ANTES_DE_AVISAR and not alerta_fallo_enviada:
-                alerta_fallo_enviada = enviar_correo(
-                    "OJO: el bot DIAN no logra consultar",
-                    "Lleva {} consultas seguidas fallando ({}).\nUltimo error: {}".format(fallos, ahora(), e))
+            # Ya no se manda correo de falla en cada ronda (llegaba uno por hora).
+            # El resumen diario de las 7 am dice si la DIAN no respondio.
 
         if MODO == "prueba":
             return 0 if fallos == 0 else 1
