@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: "vigilar = ronda normal | prueba_aviso = manda WhatsApp+correo de prueba | prueba = una consulta"
+        description: "vigilar = ronda normal | prueba_aviso = manda WhatsApp+correo de prueba | prueba_correo = solo correo | prueba = una consulta"
         default: "vigilar"
 
 permissions:
@@ -40,7 +40,7 @@ jobs:
           CALLMEBOT_APIKEY: ${{ secrets.CALLMEBOT_APIKEY }}
           SMTP_USER: ${{ secrets.SMTP_USER }}
           SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          EMAIL_TO: alejabarreto2308@hotmail.com
+          EMAIL_TO: ${{ secrets.SMTP_USER }}  # avisos al Gmail de Andres
           DIAN_TIPO_PERSONA: "1"   # Persona Natural
           DIAN_TIPO_ATENCION: "2"  # Videoatencion
           DIAN_CATEGORIA: "13"     # Devoluciones

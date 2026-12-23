@@ -47,9 +47,10 @@ SMTP_USER = os.environ.get("SMTP_USER", "").strip()
 SMTP_PASS = os.environ.get("SMTP_PASS", "").replace(" ", "").strip()
 SMTP_HOST = os.environ.get("SMTP_HOST", "smtp.gmail.com")
 SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
-EMAIL_TO = os.environ.get("EMAIL_TO", "alejabarreto2308@hotmail.com").strip()
+# Sin EMAIL_TO, los correos le llegan a la misma cuenta que los envia (la de Andres).
+EMAIL_TO = os.environ.get("EMAIL_TO", "").strip() or SMTP_USER
 
-MODO = os.environ.get("MODO", "vigilar").strip() or "vigilar"   # vigilar | prueba | prueba_aviso | latido
+MODO = os.environ.get("MODO", "vigilar").strip() or "vigilar"   # vigilar | prueba | prueba_aviso | prueba_correo | latido
 INTERVALO_SEG = int(os.environ.get("INTERVALO_MIN", "5")) * 60
 DURACION_SEG = int(os.environ.get("DURACION_MIN", "55")) * 60
 REPETIR_AVISO_SEG = 15 * 60
@@ -267,6 +268,11 @@ def una_consulta(cliente):
 def main():
     if MODO == "prueba_aviso":
         ok = avisar("Prueba bot DIAN", "Si te llega esto, los avisos funcionan. ({})".format(ahora()))
+        return 0 if ok else 1
+
+    if MODO == "prueba_correo":
+        ok = enviar_correo("Prueba bot DIAN",
+                           "Si te llega esto, los correos del bot funcionan. ({})\n\n{}/".format(ahora(), BASE))
         return 0 if ok else 1
 
     if MODO == "latido":

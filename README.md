@@ -44,7 +44,7 @@ El objetivo es no molestar ni terminar bloqueados:
 | Tipo de atención | Videoatención |
 | Servicio | Devoluciones |
 | Ciudad | Solo Bogotá |
-| Aviso | WhatsApp vía CallMeBot |
+| Aviso | WhatsApp vía CallMeBot y correo a la misma cuenta de Gmail que lo envía |
 
 Todo se cambia en `.github/workflows/monitor.yml`, en el bloque `env:`.
 
