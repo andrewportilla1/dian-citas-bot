@@ -50,7 +50,7 @@ SMTP_PORT = int(os.environ.get("SMTP_PORT", "465"))
 # Sin EMAIL_TO, los correos le llegan a la misma cuenta que los envia (la de Andres).
 EMAIL_TO = os.environ.get("EMAIL_TO", "").strip() or SMTP_USER
 
-MODO = os.environ.get("MODO", "vigilar").strip() or "vigilar"   # vigilar | prueba | prueba_aviso | prueba_correo | latido
+MODO = os.environ.get("MODO", "vigilar").strip() or "vigilar"   # vigilar | prueba | prueba_aviso | prueba_correo | revisar_numero | latido
 INTERVALO_SEG = int(os.environ.get("INTERVALO_MIN", "5")) * 60
 DURACION_SEG = int(os.environ.get("DURACION_MIN", "55")) * 60
 REPETIR_AVISO_SEG = 15 * 60
@@ -266,6 +266,13 @@ def una_consulta(cliente):
 
 
 def main():
+    if MODO == "revisar_numero":
+        # No envia nada. Solo los 2 ultimos digitos: el registro es publico.
+        digitos = re.sub(r"\D", "", WA_PHONE)
+        log("WhatsApp guardado: {} digitos, termina en {} | clave: {}".format(
+            len(digitos), digitos[-2:] or "-", "si" if WA_APIKEY else "falta"))
+        return 0
+
     if MODO == "prueba_aviso":
         ok = avisar("Prueba bot DIAN", "Si te llega esto, los avisos funcionan. ({})".format(ahora()))
         return 0 if ok else 1
